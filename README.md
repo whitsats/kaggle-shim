@@ -94,4 +94,4 @@ npm run pack:check  # 预览 npm 发包清单
 
 ## License
 
-[MIT](./LICENSE)
+[MITNC-1.0](./LICENSE)
