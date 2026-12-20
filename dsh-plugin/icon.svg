@@ -1,0 +1,14 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512" role="img" aria-label="Kaggle shim">
+  <defs>
+    <linearGradient id="ks-bg" x1="72" y1="44" x2="442" y2="478" gradientUnits="userSpaceOnUse">
+      <stop stop-color="#1E3A8A"/>
+      <stop offset="1" stop-color="#0F172A"/>
+    </linearGradient>
+  </defs>
+  <rect x="32" y="32" width="448" height="448" rx="104" fill="url(#ks-bg)"/>
+  <path d="M160 140v232" fill="none" stroke="#E2E8F0" stroke-width="34" stroke-linecap="round"/>
+  <path d="M320 140 208 256l112 116" fill="none" stroke="#E2E8F0" stroke-width="34" stroke-linecap="round" stroke-linejoin="round"/>
+  <circle cx="376" cy="128" r="18" fill="#34D399"/>
+  <circle cx="404" cy="256" r="13" fill="#60A5FA"/>
+  <circle cx="376" cy="384" r="18" fill="#34D399"/>
+</svg>

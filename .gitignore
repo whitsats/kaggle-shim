@@ -1,0 +1,7 @@
+# Local secrets & runtime logs (NEVER commit!)
+config.json
+*.log
+__pycache__/
+*.pyc
+.DS_Store
+Thumbs.db

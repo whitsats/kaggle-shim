@@ -1,0 +1,18 @@
+{
+  "_comment": "Kaggle Model Proxy 垫片配置模板。复制为 config.json 后填入你的 KGAT_ API Token（在 kaggle.com/settings/api 生成）。代理 token 寿命为 2 小时，垫片会自动续期。",
+  "port": 7871,
+  "kgat": "KGAT_YOUR_KAGGLE_API_TOKEN_HERE",
+  "refresh_margin_sec": 300,
+  "upstream_timeout_sec": 300,
+  "transient_retries": 3,
+  "models": [
+    "anthropic/claude-sonnet-5@default",
+    "google/gemini-3-flash-preview",
+    "google/gemini-3.1-flash-lite-preview",
+    "google/gemini-3.5-flash-lite",
+    "google/gemini-3.6-flash",
+    "openai/gpt-5.4-nano-2026-03-17",
+    "openai/gpt-oss-120b",
+    "ibm/granite-4.0-h-small"
+  ]
+}

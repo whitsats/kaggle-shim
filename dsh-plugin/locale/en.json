@@ -1,0 +1,7 @@
+{
+  "meta": {
+    "title": "Kaggle shim",
+    "description": "Starts the local Kaggle model-proxy shim with DSH (127.0.0.1:7871 by default). The shim renews Kaggle's two-hour token and exposes a stable OpenAI-compatible endpoint, so DSH no longer needs a separate gateway.",
+    "detail": "docs/DETAIL.md"
+  }
+}
