@@ -24,7 +24,7 @@
   "type": "module",
   "main": "./index.js",
   "bin": {
-    "kaggle-shim": "./cli.js"
+    "kaggle-shim": "cli.js"
   },
   "exports": {
     ".": "./index.js",
@@ -52,6 +52,10 @@
   },
   "engines": {
     "node": ">=22"
+  },
+  "publishConfig": {
+    "access": "public",
+    "registry": "https://registry.npmjs.org/"
   },
   "dsh": {
     "bundle": {
