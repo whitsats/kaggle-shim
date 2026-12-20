@@ -1,7 +1,0 @@
-{
-  "meta": {
-    "title": "Kaggle 垫片",
-    "description": "随 DSH 启动本地的 Kaggle 模型代理垫片（默认 127.0.0.1:7871）：它自动续 Kaggle 那枚 2 小时寿命的令牌，对外提供一个稳定的 OpenAI 兼容端点，因此 DSH 侧不需要再单独起网关。",
-    "detail": "docs/DETAIL.md"
-  }
-}

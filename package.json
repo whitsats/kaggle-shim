@@ -1,0 +1,87 @@
+{
+  "name": "dsh-kaggle-shim",
+  "version": "1.0.0",
+  "icon": "./icon.svg",
+  "description": "开箱即用的 DSH Kaggle 模型服务商插件：纯 Node.js 进程内自动续期 2 小时代理令牌并自动注入模型列表，装完填 Key 即用 · Zero-dependency Kaggle Model Proxy provider plugin for DeepSeek Harness.",
+  "license": "MIT",
+  "author": "whitsats",
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/whitsats/kaggle-shim.git"
+  },
+  "bugs": {
+    "url": "https://github.com/whitsats/kaggle-shim/issues"
+  },
+  "homepage": "https://github.com/whitsats/kaggle-shim#readme",
+  "keywords": [
+    "dsh",
+    "dsh-plugin",
+    "deepseek-harness",
+    "kaggle",
+    "llm-provider",
+    "openai-proxy"
+  ],
+  "type": "module",
+  "main": "./index.js",
+  "bin": {
+    "kaggle-shim": "./cli.js"
+  },
+  "exports": {
+    ".": "./index.js",
+    "./proxy": "./lib/proxy.js",
+    "./icon": "./icon.svg",
+    "./locale/*.json": "./locale/*.json",
+    "./package.json": "./package.json"
+  },
+  "files": [
+    "index.js",
+    "cli.js",
+    "lib/proxy.js",
+    "cordis.patch.yml",
+    "icon.svg",
+    "locale/*.json",
+    "docs/DETAIL.md",
+    "README.md",
+    "LICENSE"
+  ],
+  "scripts": {
+    "start": "node cli.js",
+    "test": "node --test test/proxy.test.mjs",
+    "check": "node --check index.js && node --check cli.js && node --check lib/proxy.js",
+    "pack:check": "npm pack --dry-run"
+  },
+  "engines": {
+    "node": ">=22"
+  },
+  "dsh": {
+    "bundle": {
+      "patch": "./cordis.patch.yml"
+    },
+    "compatibility": {
+      "dsh": "*"
+    }
+  },
+  "dshhub": {
+    "schemaVersion": 1,
+    "displayName": "dsh-kaggle-shim",
+    "summary": "纯 Node.js 零依赖的 Kaggle Model Proxy 插件：安装后自动在 DSH 设置 → 模型页注入 Kaggle 服务商与 8 个实测模型，直接填入 KGAT_ API Token 即可使用；随 DSH 启停，自动续期 2 小时令牌并规范化 SSE usage。",
+    "categories": [
+      "模型",
+      "代理",
+      "工具"
+    ],
+    "surfaces": [
+      "host"
+    ],
+    "compatibility": {
+      "dsh": "*",
+      "node": ">=22"
+    },
+    "permissions": {
+      "network": [
+        "https://www.kaggle.com",
+        "https://mp-staging.kaggle.net"
+      ]
+    }
+  }
+}

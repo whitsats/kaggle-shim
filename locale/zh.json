@@ -1,0 +1,7 @@
+{
+  "meta": {
+    "title": "Kaggle 模型代理（垫片）",
+    "description": "纯 Node.js 进程内自动续期 Kaggle 2 小时代理令牌，安装后自动向 DSH 注入 Kaggle 模型服务商，直接填入 KGAT_ Token 即可使用。",
+    "detail": "docs/DETAIL.md"
+  }
+}

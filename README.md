@@ -1,114 +1,95 @@
-# Kaggle Model Proxy 垫片
+# dsh-kaggle-shim
 
-把 **Kaggle Benchmarks 的模型代理**接成可长期使用的 OpenAI 兼容端点，并附带 **DeepSeek Harness (DSH) Desktop** 自动拉起插件（[`dsh-plugin/`](./dsh-plugin)）。
+纯 **Node.js 零依赖**的 **Kaggle Model Proxy** 插件，面向 **DeepSeek Harness (DSH)**（同时也支持独立命令行运行，供任意 OpenAI 兼容客户端使用）。
 
-## 为什么需要这层垫片
+装好插件后，DSH 的 **设置 → 模型** 页会自动出现 **Kaggle** 服务商与 8 个实测模型；你只需填入自己的 `KGAT_` API Token，垫片会随 DSH 启停并在进程内自动续期 Kaggle 的 2 小时代理令牌。
 
-Kaggle 的推理代理本身是 OpenAI 协议，但代理 token **只有 2 小时寿命**，且同一用户只能有一枚活跃令牌：
+## 为什么需要它
 
-```text
-POST https://www.kaggle.com/api/v1/models/proxy/token     (Bearer KGAT_... → 2h token)
-  → { token, base_uri: "https://mp-staging.kaggle.net/models", expiry_time }
-推理：{base_uri}/openapi/chat/completions                  (Bearer <2h token>)
-额度：GET https://www.kaggle.com/api/v1/models/proxy/quota  ($10/天 + $100/月)
-```
+Kaggle Benchmarks 的模型代理本身采用 OpenAI 协议，但有两项限制：
 
-直接写死 token 到客户端两小时后就会全 401，因此加一层零第三方依赖的本地垫片：
+1. 代理令牌仅有 **2 小时寿命**，且同一账号同时仅有一枚活跃令牌；
+2. 流式 SSE 响应的**每一帧**都会携带累加的 `usage`，直接接入客户端会导致 token 吞吐速度虚高数倍。
+
+本插件在 DSH 进程内提供一层轻量本地 OpenAI 兼容端点（`http://127.0.0.1:7871/v1`）：
 
 ```text
-DSH（或任意 OpenAI 兼容客户端）
-      ↓  http://127.0.0.1:7871/v1        （本垫片，OpenAI 兼容）
-      ↓  https://mp-staging.kaggle.net/models/openapi
+DSH (设置 → 模型 → Kaggle，托管 KAGGLE_API_TOKEN)
+  ↓  Authorization: Bearer KGAT_...  →  http://127.0.0.1:7871/v1  (本插件，纯 Node.js 进程内)
+  ↓  自动换取/缓存/续期 2h token      →  https://mp-staging.kaggle.net/models/openapi
 ```
 
-核心能力：
-- 纯 Python 3 标准库实现，零外部依赖；
-- 按需换取并提前续期 2h 代理 token，上游 401 自动重换重试；
-- 透传 SSE 流式响应，同时剥离 Kaggle 中间帧累加的 `usage`，修复客户端 tok/s 统计虚高问题；
-- 针对代理/TUN 隧道引发的 TLS 瞬态 EOF 提供退避重试；
-- 启动先绑定端口再后台预热 token，`/livez` 与 `/healthz` 均无阻塞响应。
+## 特性
 
-## 目录结构
+- **开箱即用**：通过 DSH 原生 `@deepseek-ai/dsh-llm-pi-ai/provider` 条目自动注入 **Kaggle** 模型服务商，无需手改 `cordis.patch.yml` 或手工创建 `config.json`；
+- **纯 Node.js、零依赖、随 DSH 启停**：仅使用 Node.js 22+ 内置 `node:http`、`node:crypto` 与原生 `fetch`，不需要 Python，不会弹出黑窗口或遗留后台进程；
+- **自动令牌续期与容错**：按 `KGAT_` 摘要缓存 2h 短效令牌，到期前提前刷新，上游 401 自动重换重试，响应头前瞬态网络/TLS 故障自动退避重试；
+- **SSE `usage` 规范化**：流式转发时自动剥离中间帧累加 `usage`，仅保留末帧，彻底修复客户端 tok/s 虚高问题；
+- **兼容独立使用**：附带 `cli.js`（`kaggle-shim`），非 DSH 客户端也可独立启动使用。
 
-| 路径 | 说明 |
-|---|---|
-| `shim.py` | 垫片服务本体（Python 3，仅用标准库） |
-| `config.example.json` | 配置文件模板（复制为 `config.json` 后填入 `KGAT_` Token） |
-| `start.cmd` / `stop.cmd` | Windows 后台启停脚本 |
-| `dsh-plugin/` | 配套 DSH Desktop 插件（`@local/dsh-kaggle-shim`），随 DSH 启动自动幂等拉起垫片 |
+## 安装与使用（DSH）
 
-## 快速上手
+### 1. 安装插件
 
-### 1. 配置本地垫片
+```bash
+# 从 npm 安装（发布至 npm 后）
+dsh plugin --profile desktop add dsh-kaggle-shim
 
-复制配置模板并填入你在 [kaggle.com/settings/api](https://www.kaggle.com/settings/api) 生成的新版 Access Token（`KGAT_` 前缀）：
-
-```powershell
-Copy-Item config.example.json config.json
-# 编辑 config.json，将 kgat 替换为你的 KGAT_ Token
+# 或直接从 GitHub 安装
+dsh plugin --profile desktop add github:whitsats/kaggle-shim
 ```
 
-> `config.json` 和运行日志 `*.log` 已在 `.gitignore` 中忽略，请勿将真实 Token 提交到版本库。
+### 2. 填入 Kaggle API Token
 
-### 2. 手动启停（任意 OpenAI 兼容客户端通用）
+1. 在 [kaggle.com/settings/api](https://www.kaggle.com/settings/api) 生成新版 Access Token（`KGAT_` 前缀）；
+2. 打开 DSH **设置 → 模型**，找到自动注入的 **Kaggle** 服务商卡片；
+3. 将 `KGAT_...` 粘贴进 API Key 输入框并保存，即可直接切换模型开始对话。
 
-```powershell
-# 启动（后台无窗口）
-.\start.cmd
-# 或直接运行调试
-python -u shim.py
+> 提示：如果你之前在 `cordis.patch.yml` 中手工配置过旧版 `kaggle` 服务商，可以删除手工配置段，统一交由本插件管理。
 
-# 查看存活与令牌剩余时间
-curl http://127.0.0.1:7871/livez
-curl http://127.0.0.1:7871/healthz
+## 独立模式（非 DSH 客户端）
 
-# 停止
-.\stop.cmd
+任意 OpenAI 兼容客户端都可以直接运行本包作为本地代理：
+
+```bash
+# 方式一：通过环境变量提供默认 KGAT_ Token
+KAGGLE_API_TOKEN="KGAT_..." npx dsh-kaggle-shim
+
+# 方式二：不设环境变量，由客户端在 API Key 字段直接填写 KGAT_...（通过 Authorization: Bearer 透传）
+npx dsh-kaggle-shim
 ```
 
-客户端将 OpenAI Base URL 配置为 `http://127.0.0.1:7871/v1` 即可（无需额外网关）。
+将客户端的 Base URL 设为 `http://127.0.0.1:7871/v1` 即可。
 
-### 3. 作为 DSH Desktop 插件自动随宿主启动（可选）
+## 预置模型清单（实测可用）
 
-`dsh-plugin/` 是配套的 DSH Host 插件（`@local/dsh-kaggle-shim`）：
+截至 2026-11 实测，Kaggle Benchmarks 代理目录共 37 个模型，令牌受限于 `kaggle-benchmarks-local` 访问组，其中以下 8 个可用（已默认预置在 Kaggle 服务商中）：
 
-- DSH 启动时先请求 `/healthz`：已在运行则直接复用（幂等），未运行则后台拉起 `shim.py` 并轮询至就绪；
-- 默认 `stopOnUnload: false`，DSH 退出后垫片继续驻留，下次启动免冷启动；
-- 插件默认自动查找上一级目录的 `shim.py`（也可以在 `dsh-plugin/cordis.patch.yml` 中显式指定 `scriptPath` 和 `workDir`）。
+| Model ID | 上下文 | 视觉 | 说明 |
+|---|---:|:---:|---|
+| `anthropic/claude-sonnet-5@default` | 500k | ✅ | 能力强、单价较高，注意长上下文成本 |
+| `google/gemini-3.6-flash` | 1M | ✅ | 综合性价比高 |
+| `google/gemini-3.5-flash-lite` | 1M | ✅ | 轻量快速 |
+| `google/gemini-3-flash-preview` | 1M | ✅ | 便宜、快 |
+| `google/gemini-3.1-flash-lite-preview` | 1M | ✅ | 成本最低 |
+| `openai/gpt-5.4-nano-2026-03-17` | 272k | ✅ | |
+| `openai/gpt-oss-120b` | 131k | ❌ | 开源 120B |
+| `ibm/granite-4.0-h-small` | 40k | ❌ | 目录外可用 |
 
-将 `dsh-plugin/` 链接进 DSH profile 并在 `cordis.patch.yml` 配置 OpenAI 兼容 provider 指向 `http://127.0.0.1:7871/v1` 即可，详细配置项见 [`dsh-plugin/docs/DETAIL.md`](./dsh-plugin/docs/DETAIL.md)。
+## 已知说明与常见报错
 
-## 模型目录实测记录
+- **401**：`KGAT_` Token 无效或过期，请到 [kaggle.com/settings/api](https://www.kaggle.com/settings/api) 重新生成；
+- **403**：Kaggle 账号缺少手机号/身份验证；
+- **404**：Benchmarks 内测尚未开通，或所选模型不在当前访问组内；
+- **思考内容格式**：部分模型的推理内容以 `<think>...</think>` 形式包在 `content` 中返回。
 
-获取完整模型列表的官方接口：
+## 开发与测试
 
-```text
-GET https://www.kaggle.com/api/v1/benchmarks/models   (Bearer KGAT_...)
-  → benchmarkModels[].version.modelProxySlug
+```bash
+npm run check       # 语法校验
+npm test            # 运行内置单测与端到端 mock 测试
+npm run pack:check  # 预览 npm 发包清单
 ```
-
-截至 2026-11 实测，目录共 37 个模型，代理 token 受限于 `kaggle-benchmarks-local` 访问组，其中以下 8 个可用：
-
-| slug | 上下文 | 视觉 | 备注 |
-|---|---|---|---|
-| `google/gemini-3-flash-preview` | ≥450k（配 1M） | ✅ | 便宜、快 |
-| `google/gemini-3.1-flash-lite-preview` | ≥450k（配 1M） | ✅ | 成本最低 |
-| `google/gemini-3.5-flash-lite` | 配 1M | ✅ | |
-| `google/gemini-3.6-flash` | 配 1M | ✅ | |
-| `anthropic/claude-sonnet-5@default` | ≥450k（配 500k） | ✅ | 较贵，注意控制长上下文 |
-| `openai/gpt-5.4-nano-2026-03-17` | 272,000（实测） | ✅ | |
-| `openai/gpt-oss-120b` | 131,072（实测） | ❌ | 开源 120B |
-| `ibm/granite-4.0-h-small` | 40,960（实测） | ❌ | 目录外可用 |
-
-## 实测踩坑说明
-
-1. **SSE 中间帧累加 `usage`（已内置修复）**：Kaggle 代理在流式每一帧都会携带累加的 `usage`，标准 OpenAI 客户端按帧累加会导致吞吐统计暴涨。`shim.py` 在转发时会剥离中间帧的 `usage`，仅保留带 `finish_reason` 或纯 usage 的末帧。
-2. **TUN 隧道 TLS 瞬态 EOF（已内置退避重试）**：本机开启 Clash TUN 等代理环境时偶发 `SSL: UNEXPECTED_EOF_WHILE_READING`，垫片在响应头到达前自动退避重试（`transient_retries`，默认 3 次）。
-3. **思考内容包装**：推理轨迹以 `<think>...</think>` 形式包在 `content` 字段中返回，需要下游自行解析。
-4. **常见报错**：
-   - `401`：Kaggle API Token 失效，需在 `kaggle.com/settings/api` 重新生成；
-   - `403`：Kaggle 账号未完成手机/身份验证；
-   - `404`：Benchmarks 内测未开通，或目标模型不在 `kaggle-benchmarks-local` 访问组中。
 
 ## License
 

@@ -1,0 +1,7 @@
+{
+  "meta": {
+    "title": "Kaggle Model Proxy Shim",
+    "description": "Zero-dependency in-process Kaggle Model Proxy for DSH. Automatically registers the Kaggle provider in Settings -> Models and renews two-hour proxy tokens on demand.",
+    "detail": "docs/DETAIL.md"
+  }
+}
