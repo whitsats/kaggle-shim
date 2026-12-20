@@ -13,6 +13,7 @@ import {
   DEFAULT_MODELS,
   DEFAULT_PORT,
   DEFAULT_REFRESH_MARGIN_SEC,
+  DEFAULT_SSE_HEARTBEAT_MS,
   DEFAULT_TRANSIENT_RETRIES,
   DEFAULT_UPSTREAM_TIMEOUT_MS,
 } from './lib/proxy.js';
@@ -25,6 +26,7 @@ const DEFAULTS = {
   credentialRef: 'KAGGLE_API_TOKEN',
   refreshMarginSec: DEFAULT_REFRESH_MARGIN_SEC,
   upstreamTimeoutMs: DEFAULT_UPSTREAM_TIMEOUT_MS,
+  sseHeartbeatMs: DEFAULT_SSE_HEARTBEAT_MS,
   transientRetries: DEFAULT_TRANSIENT_RETRIES,
   models: [...DEFAULT_MODELS],
 };
@@ -69,6 +71,7 @@ export function apply(ctx, config) {
       port: cfg.port,
       refreshMarginSec: cfg.refreshMarginSec,
       upstreamTimeoutMs: cfg.upstreamTimeoutMs,
+      sseHeartbeatMs: cfg.sseHeartbeatMs,
       transientRetries: cfg.transientRetries,
       models: cfg.models,
       resolveFallbackKgat: () => resolveDshCredential(ctx, cfg.credentialRef),

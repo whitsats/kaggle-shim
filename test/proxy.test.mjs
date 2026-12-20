@@ -168,3 +168,132 @@ test('DSH plugin apply() mounts and cleanly disposes server via ctx.effect', asy
 
   await assert.rejects(() => fetch(`http://127.0.0.1:${freePort}/livez`));
 });
+
+test('emits SSE keep-alive heartbeats during long silent upstream pauses and preserves tool_calls', async () => {
+  const mockUpstream = http.createServer(async (req, res) => {
+    for await (const _ of req) { /* drain */ }
+
+    if (req.url === '/api/v1/models/proxy/token') {
+      res.writeHead(200, { 'content-type': 'application/json' });
+      res.end(JSON.stringify({
+        token: 'short_tok_hb',
+        baseUri: `http://127.0.0.1:${upstreamPort}/models`,
+        expiryTime: new Date(Date.now() + 7200_000).toISOString(),
+      }));
+      return;
+    }
+
+    if (req.url === '/models/openapi/chat/completions') {
+      res.writeHead(200, { 'content-type': 'text/event-stream' });
+      res.write('data: {"id":"tc1","choices":[{"index":0,"delta":{"role":"assistant"},"finish_reason":""}],"usage":{"completion_tokens":2}}\n\n');
+      // Simulate silent upstream thinking + buffered tool_call pause
+      setTimeout(() => {
+        res.write('data: {"id":"tc1","choices":[{"index":0,"delta":{"role":"assistant","tool_calls":[{"id":"call_1","type":"function","function":{"name":"write","arguments":"{\\"path\\":\\"a.html\\"}"}}]},"finish_reason":""}]}\n\n');
+        res.write('data: {"id":"tc1","choices":[{"index":0,"delta":{"role":"assistant"},"finish_reason":"stop"}],"usage":{"completion_tokens":500}}\n\n');
+        res.write('data: [DONE]\n\n');
+        res.end();
+      }, 220);
+      return;
+    }
+
+    res.writeHead(404);
+    res.end();
+  });
+
+  await new Promise((r) => mockUpstream.listen(0, '127.0.0.1', r));
+  const upstreamPort = mockUpstream.address().port;
+
+  const shim = createKaggleShimServer({
+    port: 0,
+    kaggleApiBase: `http://127.0.0.1:${upstreamPort}`,
+    sseHeartbeatMs: 60,
+    upstreamTimeoutMs: 5_000,
+    resolveFallbackKgat: async () => '',
+  });
+  const bound = await shim.start();
+
+  try {
+    const res = await fetch(`http://127.0.0.1:${bound.port}/v1/chat/completions`, {
+      method: 'POST',
+      headers: {
+        'content-type': 'application/json',
+        authorization: 'Bearer KGAT_hb_test',
+      },
+      body: JSON.stringify({ model: 'anthropic/claude-sonnet-5@default', stream: true, messages: [] }),
+    });
+    assert.equal(res.status, 200);
+    const sseText = await res.text();
+    assert.match(sseText, /: keep-alive\n\n/, 'expected SSE keep-alive heartbeat comment');
+    const dataFrames = sseText
+      .split('\n\n')
+      .map((b) => b.trim())
+      .filter((b) => b.startsWith('data:') && b !== 'data: [DONE]')
+      .map((b) => JSON.parse(b.slice(5).trim()));
+
+    assert.equal(dataFrames.length, 3);
+    assert.equal(Object.hasOwn(dataFrames[0], 'usage'), false);
+    assert.equal(dataFrames[1].choices[0].delta.tool_calls[0].function.name, 'write');
+    assert.equal(dataFrames[2].usage.completion_tokens, 500);
+  } finally {
+    await shim.stop();
+    await new Promise((r) => mockUpstream.close(r));
+  }
+});
+
+test('enforces upstream idle timeout and returns 504 on pre-header hang without retrying timeout', async () => {
+  let chatAttempts = 0;
+  const pendingRes = [];
+
+  const mockUpstream = http.createServer(async (req, res) => {
+    for await (const _ of req) { /* drain */ }
+
+    if (req.url === '/api/v1/models/proxy/token') {
+      res.writeHead(200, { 'content-type': 'application/json' });
+      res.end(JSON.stringify({
+        token: 'short_tok_to',
+        baseUri: `http://127.0.0.1:${upstreamPort}/models`,
+        expiryTime: new Date(Date.now() + 7200_000).toISOString(),
+      }));
+      return;
+    }
+
+    if (req.url === '/models/openapi/chat/completions') {
+      chatAttempts += 1;
+      pendingRes.push(res);
+      // Intentionally never respond to trigger idle timeout
+      return;
+    }
+
+    res.writeHead(404);
+    res.end();
+  });
+
+  await new Promise((r) => mockUpstream.listen(0, '127.0.0.1', r));
+  const upstreamPort = mockUpstream.address().port;
+
+  const shim = createKaggleShimServer({
+    port: 0,
+    kaggleApiBase: `http://127.0.0.1:${upstreamPort}`,
+    upstreamTimeoutMs: 150,
+    transientRetries: 3,
+    resolveFallbackKgat: async () => '',
+  });
+  const bound = await shim.start();
+
+  try {
+    const res = await fetch(`http://127.0.0.1:${bound.port}/v1/chat/completions`, {
+      method: 'POST',
+      headers: {
+        'content-type': 'application/json',
+        authorization: 'Bearer KGAT_to_test',
+      },
+      body: JSON.stringify({ model: 'anthropic/claude-sonnet-5@default', stream: true, messages: [] }),
+    });
+    assert.equal(res.status, 504);
+    assert.equal(chatAttempts, 1);
+  } finally {
+    for (const r of pendingRes) { try { r.destroy(); } catch {} }
+    await shim.stop();
+    await new Promise((r) => mockUpstream.close(r));
+  }
+});

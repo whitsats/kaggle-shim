@@ -1,6 +1,6 @@
 {
   "name": "dsh-kaggle-shim",
-  "version": "1.0.0",
+  "version": "1.0.1",
   "icon": "./icon.svg",
   "description": "开箱即用的 DSH Kaggle 模型服务商插件：纯 Node.js 进程内自动续期 2 小时代理令牌并自动注入模型列表，装完填 Key 即用 · Zero-dependency Kaggle Model Proxy provider plugin for DeepSeek Harness.",
   "license": "MIT",
