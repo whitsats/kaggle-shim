@@ -11,6 +11,7 @@
         upstreamTimeoutMs: 900000
         sseHeartbeatMs: 20000
         transientRetries: 3
+        useSystemProxy: true
     - id: llm-pi-ai-kaggle
       name: '@deepseek-ai/dsh-llm-pi-ai/provider'
       config:

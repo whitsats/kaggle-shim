@@ -22,7 +22,8 @@ DSH (设置 → 模型 → Kaggle，托管 KAGGLE_API_TOKEN)
 ## 特性
 
 - **开箱即用**：通过 DSH 原生 `@deepseek-ai/dsh-llm-pi-ai/provider` 条目自动注入 **Kaggle** 模型服务商，无需手改 `cordis.patch.yml` 或手工创建 `config.json`；
-- **纯 Node.js、零依赖、随 DSH 启停**：仅使用 Node.js 22+ 内置 `node:http`、`node:https`、`node:crypto` 与 `node:zlib`，不需要 Python，不会弹出黑窗口或遗留后台进程；
+- **纯 Node.js、零依赖、随 DSH 启停**：仅使用 Node.js 22+ 内置 `node:http`、`node:https`、`node:tls`、`node:crypto` 与 `node:zlib`，不需要 Python，不会弹出黑窗口或遗留后台进程；
+- **开箱自动走代理（无需强开 TUN）**：内置零依赖 HTTP `CONNECT` 代理隧道，按优先级自动识别 `upstreamProxy` 配置 → `HTTPS_PROXY`/`HTTP_PROXY`/`ALL_PROXY` 环境变量 → **Windows / macOS 系统代理**（自动解析 `NO_PROXY` 与 Windows `ProxyOverride`），避免未开 TUN 时直连受限地区触发 403；
 - **长思考 / 大工具调用防超时**：上游改用 `node:https` 原生流式转发（避开 Node `fetch`/undici 默认 300 秒 `bodyTimeout` 限制），支持 TCP Keep-Alive 与 15 分钟空闲超时，并向下游定时发送 SSE `: keep-alive` 心跳；DSH 服务商默认配置 `streamIdleTimeoutMs: 900000`；
 - **自动令牌续期与容错**：按 `KGAT_` 摘要缓存 2h 短效令牌，到期前提前刷新，上游 401 自动重换重试，响应头前瞬态网络/TLS 故障自动退避重试；
 - **SSE `usage` 规范化**：流式转发时自动剥离中间帧累加 `usage`，仅保留末帧，彻底修复客户端 tok/s 虚高问题；
@@ -80,7 +81,9 @@ npx dsh-kaggle-shim
 ## 已知说明与常见报错
 
 - **401**：`KGAT_` Token 无效或过期，请到 [kaggle.com/settings/api](https://www.kaggle.com/settings/api) 重新生成；
-- **403**：Kaggle 账号缺少手机号/身份验证；
+- **403**：常见有两种原因：
+  1. 返回 `User location "CN" is not supported for this model/API`：说明请求走了受限地区直连。v1.0.2 起垫片会自动走系统代理 / `HTTPS_PROXY`（也支持在 `cordis.patch.yml` 的 `kaggle-shim` 配置段里显式指定 `upstreamProxy: http://127.0.0.1:7890`）。注意：若此前直连已换出 2 小时代理令牌，Kaggle 服务端可能会在 2 小时内继续复用那枚绑定了受限地区的令牌，需等其过期后走代理重签；
+  2. 换 token 阶段报 403：Kaggle 账号缺少手机号/身份验证；
 - **404**：Benchmarks 内测尚未开通，或所选模型不在当前访问组内；
 - **思考内容与工具调用速度说明**：Kaggle 上游代理（`mp-staging.kaggle.net`）在 OpenAI 兼容模式下不会流式下发 thinking 增量，也会把 `tool_calls` 参数在服务端攒完后最后一刻整包吐出。因此纯文本步的 `tok/s` 为真实吞吐，而密集工具调用步在客户端统计出的 `tok/s` 可能偏高（属上游行为）；单次写超大文件时建议调低思考强度（如 `Medium`/`Low`）或分步写入。
 

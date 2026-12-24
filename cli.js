@@ -10,10 +10,15 @@ import { createKaggleShimServer, DEFAULT_PORT } from './lib/proxy.js';
 
 const port = Number(process.env.KAGGLE_SHIM_PORT || DEFAULT_PORT);
 const host = process.env.KAGGLE_SHIM_HOST || '127.0.0.1';
+const upstreamProxy = process.env.KAGGLE_SHIM_PROXY || undefined;
+const useSystemProxy = process.env.KAGGLE_SHIM_USE_SYSTEM_PROXY !== '0'
+  && process.env.KAGGLE_SHIM_USE_SYSTEM_PROXY !== 'false';
 
 const proxy = createKaggleShimServer({
   host,
   port,
+  upstreamProxy,
+  useSystemProxy,
   log: (level, ...args) => {
     const ts = new Date().toISOString();
     console[level === 'error' ? 'error' : 'log'](`[${ts}] [kaggle-shim]`, ...args);
@@ -21,7 +26,9 @@ const proxy = createKaggleShimServer({
 });
 
 const bound = await proxy.start();
-console.log(`Kaggle Model Proxy listening on http://${bound.host}:${bound.port}/v1`);
+const detected = await proxy.resolveUpstreamProxy('https://www.kaggle.com/api/v1/models/proxy/token').catch(() => null);
+const routeNote = detected ? `via ${detected.redacted} (${detected.source})` : 'direct';
+console.log(`Kaggle Model Proxy listening on http://${bound.host}:${bound.port}/v1 (upstream ${routeNote})`);
 
 for (const sig of ['SIGINT', 'SIGTERM']) {
   process.on(sig, () => {

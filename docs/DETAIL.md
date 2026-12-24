@@ -11,6 +11,7 @@
    - 自动拿你的 `KGAT_` Token 换取 Kaggle 2 小时短效代理令牌并在过期前提前续期；
    - 上游 401 自动重换重试；TLS/网络瞬态故障自动退避重试；
    - 上游采用原生 `node:https` 流式转发（15 分钟空闲超时 + TCP Keep-Alive）并定时下发 SSE `: keep-alive` 心跳，同时将 DSH 服务商的 `streamIdleTimeoutMs` 放宽至 15 分钟，避免长思考/大工具调用在 5 分钟时被本地误掐断；
+   - 自动识别系统代理（Windows/macOS）与 `HTTPS_PROXY`/`HTTP_PROXY` 环境变量，通过原生 HTTP `CONNECT` 隧道访问 Kaggle 上游，无需强开 TUN；
    - 流式转发时自动剥离 Kaggle 中间帧累加的 `usage`。
 
 ## 排查
@@ -22,5 +23,5 @@ curl http://127.0.0.1:7871/healthz
 ```
 
 - **401**：`KGAT_` Token 无效或未填写，前往 [kaggle.com/settings/api](https://www.kaggle.com/settings/api) 重新生成后填入 DSH **设置 → 模型 → Kaggle**。
-- **403**：Kaggle 账号尚未完成手机号/身份验证。
+- **403**：若返回 `User location "..." is not supported for this model/API`，请确认系统代理或 `HTTPS_PROXY` 指向可用地区节点（可通过 `curl http://127.0.0.1:7871/healthz` 查看 `proxy` 字段确认当前生效代理；若此前曾直连签出 2 小时令牌，需待其过期后经代理重签）；若是换令牌阶段 403，则为 Kaggle 账号尚未完成手机号/身份验证。
 - **404**：Benchmarks 内测未开通，或该模型不在 `kaggle-benchmarks-local` 访问组中。

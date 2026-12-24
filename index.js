@@ -28,6 +28,10 @@ const DEFAULTS = {
   upstreamTimeoutMs: DEFAULT_UPSTREAM_TIMEOUT_MS,
   sseHeartbeatMs: DEFAULT_SSE_HEARTBEAT_MS,
   transientRetries: DEFAULT_TRANSIENT_RETRIES,
+  upstreamProxy: undefined,
+  proxy: undefined,
+  noProxy: undefined,
+  useSystemProxy: true,
   models: [...DEFAULT_MODELS],
 };
 
@@ -73,18 +77,23 @@ export function apply(ctx, config) {
       upstreamTimeoutMs: cfg.upstreamTimeoutMs,
       sseHeartbeatMs: cfg.sseHeartbeatMs,
       transientRetries: cfg.transientRetries,
+      upstreamProxy: cfg.upstreamProxy ?? cfg.proxy,
+      noProxy: cfg.noProxy,
+      useSystemProxy: cfg.useSystemProxy !== false,
       models: cfg.models,
       resolveFallbackKgat: () => resolveDshCredential(ctx, cfg.credentialRef),
       log,
     });
 
     proxy.start()
-      .then(({ host, port }) => {
+      .then(async ({ host, port }) => {
         if (disposed) {
           proxy.stop().catch(() => {});
           return;
         }
-        log('info', `Kaggle proxy listening on http://${host}:${port}/v1 (in-process, zero Python)`);
+        const detected = await proxy.resolveUpstreamProxy('https://www.kaggle.com/api/v1/models/proxy/token').catch(() => null);
+        const routeNote = detected ? `via ${detected.redacted} (${detected.source})` : 'direct';
+        log('info', `Kaggle proxy listening on http://${host}:${port}/v1 (in-process, zero Python, upstream ${routeNote})`);
       })
       .catch((err) => {
         if (err?.code === 'EADDRINUSE') {
